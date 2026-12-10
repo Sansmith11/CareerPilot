@@ -1,0 +1,104 @@
+name: Deploy CareerPilot
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: Published GHCR image tag (release version or sha-<commit>)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: careerpilot-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy selected image to production VPS
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare verified SSH connection
+        shell: bash
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          test -n "$DEPLOY_SSH_KEY"
+          test -n "$DEPLOY_KNOWN_HOSTS"
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$RUNNER_TEMP/careerpilot_deploy_key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$RUNNER_TEMP/careerpilot_known_hosts"
+          chmod 600 "$RUNNER_TEMP/careerpilot_deploy_key" "$RUNNER_TEMP/careerpilot_known_hosts"
+
+      - name: Validate deployment inputs and install current config
+        shell: bash
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          set -euo pipefail
+          [[ "$DEPLOY_HOST" =~ ^[A-Za-z0-9.-]+$ ]]
+          [[ "$DEPLOY_USER" =~ ^[A-Za-z0-9_.-]+$ ]]
+          [[ "$DEPLOY_PATH" =~ ^/(opt|srv)/[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$ ]]
+          [[ "$IMAGE_TAG" =~ ^(sha-[0-9a-f]{7,40}|[0-9]+\.[0-9]+\.[0-9]+)$ ]]
+          ssh -i "$RUNNER_TEMP/careerpilot_deploy_key" \
+            -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$RUNNER_TEMP/careerpilot_known_hosts" \
+            "$DEPLOY_USER@$DEPLOY_HOST" "mkdir -p '$DEPLOY_PATH/scripts'"
+          scp -i "$RUNNER_TEMP/careerpilot_deploy_key" \
+            -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$RUNNER_TEMP/careerpilot_known_hosts" \
+            docker-compose.prod.yml Caddyfile prometheus.yml \
+            "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/"
+          scp -i "$RUNNER_TEMP/careerpilot_deploy_key" \
+            -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$RUNNER_TEMP/careerpilot_known_hosts" \
+            scripts/backup_production.py \
+            "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_PATH/scripts/backup_production.py"
+
+      - name: Back up and deploy selected release
+        shell: bash
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          IMAGE_TAG: ${{ inputs.image_tag }}
+          IMAGE_PREFIX: ghcr.io/${{ github.repository }}
+        run: |
+          set -euo pipefail
+          IMAGE_PREFIX="${IMAGE_PREFIX,,}"
+          ssh -i "$RUNNER_TEMP/careerpilot_deploy_key" \
+            -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$RUNNER_TEMP/careerpilot_known_hosts" \
+            "$DEPLOY_USER@$DEPLOY_HOST" \
+            "bash -s -- '$DEPLOY_PATH' '$IMAGE_TAG' '$IMAGE_PREFIX'" <<'REMOTE'
+          set -euo pipefail
+          DEPLOY_PATH="$1"
+          IMAGE_TAG="$2"
+          IMAGE_PREFIX="$3"
+          cd "$DEPLOY_PATH"
+          test -f .env.production
+          python3 scripts/backup_production.py
+          export CAREERPILOT_API_IMAGE="${IMAGE_PREFIX}-api:${IMAGE_TAG}"
+          export CAREERPILOT_WEB_IMAGE="${IMAGE_PREFIX}-web:${IMAGE_TAG}"
+          docker compose --env-file .env.production -f docker-compose.prod.yml pull api web
+          docker compose --env-file .env.production -f docker-compose.prod.yml up -d --no-build
+          SITE_DOMAIN="$(sed -n 's/^SITE_DOMAIN=//p' .env.production | tr -d '\r' | tail -n 1)"
+          test -n "$SITE_DOMAIN"
+          curl --fail --silent --show-error --retry 20 --retry-delay 5 --retry-all-errors \
+            "https://${SITE_DOMAIN}/api/health/ready"
+          REMOTE
+
+      - name: Remove temporary SSH files
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/careerpilot_deploy_key" "$RUNNER_TEMP/careerpilot_known_hosts"
