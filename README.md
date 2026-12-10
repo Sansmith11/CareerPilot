@@ -1,6 +1,4 @@
 # CareerPilot
-<<<<<<< HEAD
-
 CareerPilot is a career search and application platform. Development is divided into phases so each layer remains runnable as it grows. **Phases 1–12 are implemented:** resume/job analysis, transparent matching, checkpointed LangGraph workflows, resume-grounded retrieval, MCP tools, source-grounded career document generation, authentication, a React client, production deployment, and CI/CD image publishing.
 
 ## Architecture
@@ -141,6 +139,12 @@ For a server using private GHCR packages, authenticate Docker with a read-only p
 
 To enable it, prepare a VPS with Docker Compose, Python 3, `curl`, an existing CareerPilot deployment directory such as `/opt/careerpilot`, `.env.production`, and GHCR read access. Configure these repository secrets: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_PATH` (under `/opt` or `/srv`, with no spaces), `DEPLOY_SSH_KEY` (a dedicated deploy key), and `DEPLOY_KNOWN_HOSTS` (the verified host key line). In GitHub, set required reviewers on the `production` environment so a human approves each run. Trigger **Actions → Deploy CareerPilot → Run workflow** with the exact tag to deploy (for example `1.2.3`, without the leading `v`, or `sha-<commit>`). The workflow retains the backup in the host's `backups/` directory; replicate backups off-host separately.
 
+## Render deployment (Phase 14)
+
+The root `render.yaml` Blueprint defines the Render PostgreSQL database, an internal API service, a public NGINX frontend, the private database network policy, generated JWT secret, and a persistent disk for uploaded resumes, generated files, Chroma vectors, and the embedding cache. The frontend proxies `/api` to the private API over Render's private network. The API runs the MCP server over its existing stdio transport, so a separate public service is not needed.
+
+To publish, open the Render Dashboard, create a **New Blueprint Instance**, connect `Sansmith11/CareerPilot`, and select the `main` branch. Review the service plans and disk charges before applying the Blueprint; this setup uses paid compute and persistent storage. Once the services finish deploying, open the `careerpilot-web` service URL and check `/api/health/ready`. Set `GOOGLE_API_KEY` in the API service's Render environment if you want Gemini-powered generation; core matching and deterministic document generation still work without it. Render's paid persistent disks are service-local and constrain scaling/zero-downtime behavior, so back up user files and database data independently.
+
 ## Verify the API
 
 With the API running, open `http://localhost:8000/api/health` and expect `{"status":"ok"}`. Open `http://localhost:8000/api/health/ready` and expect `{"status":"ready","database":"ok"}` when PostgreSQL is reachable. The readiness endpoint returns HTTP 503 when the database is unavailable. OpenAPI JSON is served at `/openapi.json`.
@@ -162,8 +166,6 @@ Configuration is read from process environment variables and `.env`. The local d
 - [x] Phase 11: deployment and monitoring
 - [x] Phase 12: CI/CD release pipeline
 - [x] Phase 13: VPS deployment workflow
+- [x] Phase 14: Render deployment blueprint
 
 See [docs/setup_guide.md](docs/setup_guide.md) for troubleshooting and [docs/architecture.md](docs/architecture.md) for module boundaries.
-=======
-Autonomous AI Job Search &amp; Application Agent
->>>>>>> origin/main

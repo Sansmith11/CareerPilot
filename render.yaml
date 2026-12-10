@@ -1,0 +1,78 @@
+envVarGroups:
+  - name: careerpilot-auth
+    envVars:
+      - key: JWT_SECRET_KEY
+        generateValue: true
+
+services:
+  - type: pserv
+    name: careerpilot-api
+    runtime: docker
+    region: singapore
+    plan: 1c-2g
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    preDeployCommand: alembic upgrade head
+    dockerCommand: >-
+      sh -c 'exec uvicorn app.main:app --host 0.0.0.0 --port "$PORT"
+      --proxy-headers --forwarded-allow-ips="*"'
+    envVarGroups:
+      - name: careerpilot-auth
+    disk:
+      name: careerpilot-data
+      mountPath: /var/data
+      sizeGB: 10
+    envVars:
+      - key: APP_NAME
+        value: CareerPilot API
+      - key: ENVIRONMENT
+        value: production
+      - key: PORT
+        value: "8000"
+      - key: LOG_LEVEL
+        value: INFO
+      - key: API_V1_PREFIX
+        value: /api
+      - key: DATABASE_URL
+        fromDatabase:
+          name: careerpilot-db
+          property: connectionString
+      - key: CORS_ORIGINS
+        value: ""
+      - key: UPLOAD_DIR
+        value: /var/data/uploads
+      - key: VECTOR_STORE_DIR
+        value: /var/data/vector_store
+      - key: GENERATED_DOCUMENT_DIR
+        value: /var/data/generated_documents
+      - key: HF_HOME
+        value: /var/data/huggingface
+      - key: CAREER_GENERATION_MODEL
+        value: gemini-3.8-flash
+
+  - type: web
+    name: careerpilot-web
+    runtime: docker
+    region: singapore
+    plan: 0.5c-512mb
+    dockerfilePath: ./frontend/Dockerfile
+    dockerContext: ./frontend
+    autoDeployTrigger: checksPass
+    healthCheckPath: /healthz
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: API_INTERNAL_HOSTPORT
+        fromService:
+          name: careerpilot-api
+          type: pserv
+          property: hostport
+
+databases:
+  - name: careerpilot-db
+    region: singapore
+    plan: 0.1c-256mb
+    postgresMajorVersion: "16"
+    databaseName: careerpilot
+    user: careerpilot
+    ipAllowList: []

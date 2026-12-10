@@ -21,6 +21,7 @@ services:
     environment:
       APP_NAME: CareerPilot API
       ENVIRONMENT: development
+      PORT: "8000"
       LOG_LEVEL: INFO
       API_V1_PREFIX: /api
       DATABASE_URL: postgresql+asyncpg://careerpilot:careerpilot@db:5432/careerpilot

@@ -21,8 +21,11 @@ class CareerPilotMCPClient:
     def _make_client(self):
         from mcp import Client
 
-        if settings.mcp_server_url:
-            return Client(settings.mcp_server_url, raise_exceptions=True, read_timeout_seconds=45)
+        mcp_url = settings.mcp_server_url
+        if not mcp_url and settings.mcp_server_hostport:
+            mcp_url = f"http://{settings.mcp_server_hostport}/mcp"
+        if mcp_url:
+            return Client(mcp_url, raise_exceptions=True, read_timeout_seconds=45)
         backend_root = Path(__file__).resolve().parents[2]
         environment = os.environ.copy()
         environment["DATABASE_URL"] = settings.database_url

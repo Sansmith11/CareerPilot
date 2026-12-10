@@ -3,7 +3,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     rag_llm_model: str = "gemini-3.8-flash"
     google_api_key: SecretStr | None = None
     mcp_server_url: str | None = None
+    mcp_server_hostport: str | None = None
     generated_document_dir: Path = Path("generated_documents")
     career_generation_model: str = "gemini-3.8-flash"
 
@@ -40,6 +41,17 @@ class Settings(BaseSettings):
         case_sensitive=False,
         extra="ignore",
     )
+
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def use_async_postgres_driver(cls, value: str) -> str:
+        """Convert managed Postgres URLs to SQLAlchemy's asyncpg URL form."""
+        if isinstance(value, str):
+            if value.startswith("postgres://"):
+                return "postgresql+asyncpg://" + value[len("postgres://"):]
+            if value.startswith("postgresql://"):
+                return "postgresql+asyncpg://" + value[len("postgresql://"):]
+        return value
 
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":
