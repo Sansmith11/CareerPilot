@@ -1,4 +1,5 @@
 # CareerPilot
+<<<<<<< HEAD
 
 CareerPilot is a career search and application platform. Development is divided into phases so each layer remains runnable as it grows. **Phases 1–12 are implemented:** resume/job analysis, transparent matching, checkpointed LangGraph workflows, resume-grounded retrieval, MCP tools, source-grounded career document generation, authentication, a React client, production deployment, and CI/CD image publishing.
 
@@ -163,3 +164,6 @@ Configuration is read from process environment variables and `.env`. The local d
 - [x] Phase 13: VPS deployment workflow
 
 See [docs/setup_guide.md](docs/setup_guide.md) for troubleshooting and [docs/architecture.md](docs/architecture.md) for module boundaries.
+=======
+Autonomous AI Job Search &amp; Application Agent
+>>>>>>> origin/main
